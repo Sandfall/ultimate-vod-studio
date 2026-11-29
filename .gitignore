@@ -15,6 +15,9 @@ vendor/
 # Runtime weights live flat in weights/ (logo/timer/character/m_char.pt): the layout the app
 # loads via vodparse.__init__. Populated from the GitHub Release (or copied from the promoted
 # runs//models checkpoints); intentionally NOT tracked: the *.pt rule above covers them.
+# weights.zip is the Release's one weights archive: the downloader keeps its copy there,
+# and the release step writes it there before upload.
+weights/weights.zip
 
 # App output (the GUI / pipeline stages)
 json_output/
