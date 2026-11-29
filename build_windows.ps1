@@ -36,19 +36,25 @@ if ($PyVersion -ne "3.13") {
 & $Py -m pip install --upgrade pip wheel
 
 Write-Host "==> Installing the package + GUI deps"
+$TorchVersion = "2.6.0"
+$TorchvisionVersion = "0.21.0"
+$DoctrVersion = "1.1.0"
+
 # CPU-only torch first (explicit index) so the editable install sees it satisfied and we never
 # pull the multi-GB CUDA build: most end users have no NVIDIA GPU. Users who do can opt into GPU
 # acceleration in-app, which downloads the matching CUDA wheels (see vodparse.cli.gpu_support).
 # Pin to the SAME versions that in-app installer fetches (vodparse.gpu_support.TORCH_VERSION /
 # TORCHVISION_VERSION) so the CUDA swap is an exact, ABI-matched replacement: keep them in step.
-& $Py -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
+& $Py -m pip install "torch==$TorchVersion" "torchvision==$TorchvisionVersion" --index-url https://download.pytorch.org/whl/cpu
+if ($LASTEXITCODE -ne 0) { throw "could not install the pinned CPU torch" }
 # PyQt6 and its Qt runtime are pinned to the versions the app is developed and tested on.
 # pyproject leaves PyQt6 unpinned (right for a pip install), so an unpinned build takes
 # whatever is newest that day: in 2026-11 that was PyQt6 6.12.1 on Qt 6.12.0, a Qt that no
 # test or Windows check had run on. When bumping: run the tests and check video playback
 # on Windows with the new version first, and keep build_mac.sh and
 # .github/workflows/ci.yml in step.
-& $Py -m pip install -e ".[gui]" "PyQt6==6.11.0" "PyQt6-Qt6==6.11.2" "PyQt6-sip==13.11.1"
+& $Py -m pip install -e ".[gui]" "torch==$TorchVersion" "torchvision==$TorchvisionVersion" "python-doctr==$DoctrVersion" "PyQt6==6.11.0" "PyQt6-Qt6==6.11.2" "PyQt6-sip==13.11.1"
+if ($LASTEXITCODE -ne 0) { throw "could not install the package and its pinned dependencies" }
 
 # Pin the one dependency whose LICENSING changes with the version. opencv-python vendors an
 # FFmpeg build per platform (LGPL-2.1 here, GPL-3.0 in the macOS wheels), and NOTICE's
@@ -154,6 +160,10 @@ if ($LASTEXITCODE -ne 0) {
     Write-Error "Weight download failed (vodparse.cli.download_weights exited $LASTEXITCODE): aborting build."
     exit 1
 }
+
+Write-Host "==> Checking that torch is the release the in-app GPU download replaces"
+& $Py -m vodparse.cli.gpu_support check-pins
+if ($LASTEXITCODE -ne 0) { throw "the installed torch is not the pinned release (see the errors above): not freezing this environment" }
 
 Write-Host "==> Freezing with PyInstaller"
 & $Py -m PyInstaller --noconfirm --clean UltimateVODStudio.spec

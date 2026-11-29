@@ -41,7 +41,7 @@ jobs:
           pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           # PyQt6 pinned to the versions the builds ship (build_windows.ps1, build_mac.sh):
           # a newer PyQt6's type stubs can fail mypy on unchanged code, as 6.12.1's did.
-          pip install -e ".[gui,test]" "PyQt6==6.11.0" "PyQt6-Qt6==6.11.2" "PyQt6-sip==13.11.1"
+          pip install -e ".[gui,test]" "python-doctr==1.1.0" "PyQt6==6.11.0" "PyQt6-Qt6==6.11.2" "PyQt6-sip==13.11.1"
           # The versions the dev environment runs; keep in step with it.
           pip install ruff==0.17.2 mypy==2.4.0
 

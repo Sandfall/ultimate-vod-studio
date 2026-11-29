@@ -8,9 +8,10 @@ acceleration, which downloads the matching CUDA wheels and unpacks them into a p
 every process: GUI and each pipeline subprocess alike.
 
 This module is deliberately **stdlib-only and torch-free**: ``freeze_entry`` imports it
-before torch is ever loaded, so it must not pull torch (or Qt) in. It holds four things:
+before torch is ever loaded, so it must not pull torch (or Qt) in. It holds five things:
 
 * the pinned wheel table (:data:`WHEELS`): the exact CUDA build we download and verify,
+* the build check (:func:`pin_mismatches`): the Windows build must bundle that same torch,
 * the install-path helpers (:func:`gpu_site_dir`, :func:`manifest_path`, …) shared by the
   installer, the activation seam, and the GUI so they all agree on one location,
 * the activation seam (:func:`activate_cuda_site` + :class:`_CudaSiteFinder`) that redirects
@@ -30,7 +31,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TypedDict
 
@@ -48,12 +49,22 @@ class Wheel(TypedDict):
 
 # ── Pinned CUDA build ────────────────────────────────────────────────────────────────
 # CUDA 12.4 pairs with torch 2.6.0 / torchvision 0.21.0 and targets the widest range of
-# NVIDIA drivers and GPUs (GTX 10-series through RTX 40-series). Keep the CPU wheel pinned
-# to the SAME versions in build_windows.ps1 so this GPU swap is an exact, ABI-matched
-# replacement. Bump all of these together if you ever move to a newer CUDA/torch.
+# NVIDIA drivers and GPUs (GTX 10-series through RTX 40-series). The Windows build must
+# bundle the CPU builds of the SAME two releases, so this GPU swap is an exact, ABI-matched
+# replacement: build_windows.ps1 pins them, and its check-pins step (:func:`pin_mismatches`)
+# stops the build when they differ. Bump these, that script's pins and the wheel hashes
+# below together if you ever move to a newer CUDA/torch.
 CUDA_TAG = "cu124"
 TORCH_VERSION = "2.6.0"
 TORCHVISION_VERSION = "0.21.0"
+
+# What the Windows build must bundle: the releases this GPU install replaces at startup.
+# With any other torch in the bundle, the libraries bundled beside it end up running on a
+# torch they were not installed against (v1.0.0 and v1.0.1: every docTR read crashed).
+PINNED_PACKAGE_VERSIONS: dict[str, str] = {
+    "torch": TORCH_VERSION,
+    "torchvision": TORCHVISION_VERSION,
+}
 
 # The CUDA wheels only exist for these interpreter/platform tags. ``install`` refuses to
 # run anywhere else (e.g. macOS, where no CUDA build is published) rather than fetching an
@@ -94,6 +105,32 @@ WHEELS: tuple[Wheel, ...] = (
 
 # Total download footprint, for the size warning the GUI shows before starting.
 DOWNLOAD_BYTES = sum(w["size"] for w in WHEELS)
+
+
+# ── Build check: the bundled torch must be the release this install replaces ──────────
+
+
+def release_version(version: str) -> str:
+    """The release part of an installed version: ``"2.6.0+cpu"`` gives ``"2.6.0"``. The
+    ``+`` tag names the build (CPU, CUDA), not the release."""
+    return version.split("+", 1)[0]
+
+
+def pin_mismatches(installed_versions: Mapping[str, str | None]) -> list[str]:
+    """One sentence for each package in :data:`PINNED_PACKAGE_VERSIONS` that is missing or
+    not at its pinned release; empty when all match. ``installed_versions`` maps a package
+    name to its installed version, or to None when it isn't installed."""
+    problems: list[str] = []
+    for package, pinned in PINNED_PACKAGE_VERSIONS.items():
+        installed = installed_versions.get(package)
+        if installed is None:
+            problems.append(
+                f"{package} is not installed; the GPU download replaces {package} {pinned}.")
+        elif release_version(installed) != pinned:
+            problems.append(
+                f"{package} {installed} is installed, but the GPU download replaces it "
+                f"with {package} {pinned}.")
+    return problems
 
 
 # ── Install paths ────────────────────────────────────────────────────────────────────

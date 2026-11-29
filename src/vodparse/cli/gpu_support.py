@@ -14,6 +14,7 @@ Subcommands::
     python -m vodparse.cli.gpu_support install     # download + verify + unpack + activate
     python -m vodparse.cli.gpu_support uninstall    # remove the CUDA install
     python -m vodparse.cli.gpu_support probe        # print active compute setup as JSON
+    python -m vodparse.cli.gpu_support check-pins   # build step: is this env's torch the pinned one?
 
 ``install`` streams ``PROGRESS <percent>`` lines to stdout for the GUI's progress bar, plus a
 ``STAGE <name>`` line at each phase boundary (``downloading`` / ``unpacking`` / ``finishing``)
@@ -33,6 +34,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import importlib.metadata
 import json
 import shutil
 import sys
@@ -296,6 +298,33 @@ def probe() -> int:
     return 0
 
 
+# ── check-pins: a build step, not something the app runs ──────────────────────────────
+def _installed_version(package: str) -> str | None:
+    """The installed version of ``package`` (from its metadata, no import), or None."""
+    try:
+        return importlib.metadata.version(package)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def check_pins() -> int:
+    """Exit non-zero unless this environment's torch and torchvision are the releases the
+    GPU install replaces. ``build_windows.ps1`` runs it just before freezing: pip can replace
+    an installed torch without failing, so the script's pins alone prove nothing."""
+    installed = {package: _installed_version(package)
+                 for package in gpu_support.PINNED_PACKAGE_VERSIONS}
+    problems = gpu_support.pin_mismatches(installed)
+    if problems:
+        for problem in problems:
+            print(f"error: {problem}", file=sys.stderr)
+        print("       Install the pinned releases (see build_windows.ps1), or update the pins "
+              "in vodparse.gpu_support.", file=sys.stderr)
+        return 1
+    for package, version in installed.items():
+        print(f"{package} {version}: the release the GPU download replaces.")
+    return 0
+
+
 # ── Entry point ───────────────────────────────────────────────────────────────────────
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
@@ -308,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("uninstall", help="remove the CUDA install")
     sub.add_parser("status", help="report whether a CUDA install is present")
     sub.add_parser("probe", help="print the active compute setup as JSON")
+    sub.add_parser("check-pins",
+                   help="build step: fail unless torch/torchvision are the pinned releases")
     args = ap.parse_args(argv)
 
     if args.command == "install":
@@ -318,6 +349,8 @@ def main(argv: list[str] | None = None) -> int:
         return status()
     if args.command == "probe":
         return probe()
+    if args.command == "check-pins":
+        return check_pins()
     return 2  # unreachable: subparser is required
 
 

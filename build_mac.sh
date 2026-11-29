@@ -58,8 +58,9 @@ pip install "torch==2.12.0" "torchvision==0.27.0"
 # whatever is newest that day: in 2026-11 that was PyQt6 6.12.1 on Qt 6.12.0, a Qt that no
 # test had run on. When bumping: run the tests and a frozen analysis on the new version
 # first, and keep build_windows.ps1 and .github/workflows/ci.yml in step.
-echo "==> Installing the package + GUI deps (PyQt6 pinned)"
-pip install -e ".[gui]" "PyQt6==6.11.0" "PyQt6-Qt6==6.11.2" "PyQt6-sip==13.11.1"
+echo "==> Installing the package + GUI deps (torch, docTR and PyQt6 pinned)"
+pip install -e ".[gui]" "torch==2.12.0" "torchvision==0.27.0" "python-doctr==1.1.0" \
+    "PyQt6==6.11.0" "PyQt6-Qt6==6.11.2" "PyQt6-sip==13.11.1"
 
 # Pin the one dependency whose LICENSING changes with the version. opencv-python's macOS
 # wheels vendor a Homebrew-built FFmpeg configured --enable-gpl --enable-version3, which
